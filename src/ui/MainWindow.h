@@ -3,8 +3,12 @@
 #include <QMainWindow>
 #include <QNetworkAccessManager>
 
-class QPushButton;
+class QDateEdit;
+class QLineEdit;
 class QPlainTextEdit;
+class QPushButton;
+class QTabWidget;
+class QTextBrowser;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -14,7 +18,11 @@ public:
 private:
     void fetchFlight();
 
+    QLineEdit* m_flightInput;
+    QDateEdit* m_dateInput;
     QPushButton* m_fetchButton;
-    QPlainTextEdit* m_output;
+    QTabWidget* m_tabs;
+    QTextBrowser* m_summary;
+    QPlainTextEdit* m_rawJson;
     QNetworkAccessManager m_network;
 };
