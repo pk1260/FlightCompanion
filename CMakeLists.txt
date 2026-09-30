@@ -10,6 +10,7 @@ qt_standard_project_setup()
 
 qt_add_executable(FlightCompanion
     src/main.cpp
+    src/ui/MainWindow.h src/ui/MainWindow.cpp
 )
 
 target_include_directories(FlightCompanion PRIVATE src)
