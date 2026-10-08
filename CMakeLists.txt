@@ -5,13 +5,37 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Network Sql)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Network Sql Test)
 qt_standard_project_setup()
 
+# ===== Core library: everything except the UI =====
+qt_add_library(FlightCompanionCore STATIC
+    src/model/Flight.h src/model/Flight.cpp
+    src/api/FlightStatusClient.h src/api/FlightStatusClient.cpp
+    src/storage/FlightStore.h
+    src/storage/JsonFlightStore.h src/storage/JsonFlightStore.cpp
+)
+target_include_directories(FlightCompanionCore PUBLIC src)
+target_link_libraries(FlightCompanionCore PUBLIC Qt6::Core Qt6::Network Qt6::Sql)
+
+# ===== The application =====
 qt_add_executable(FlightCompanion
     src/main.cpp
     src/ui/MainWindow.h src/ui/MainWindow.cpp
 )
+target_link_libraries(FlightCompanion PRIVATE FlightCompanionCore Qt6::Widgets)
 
-target_include_directories(FlightCompanion PRIVATE src)
-target_link_libraries(FlightCompanion PRIVATE Qt6::Widgets Qt6::Network Qt6::Sql)
+# ===== Unit tests =====
+enable_testing()
+
+function(add_flight_test name)
+    qt_add_executable(${name} tests/${name}.cpp)
+    target_link_libraries(${name} PRIVATE FlightCompanionCore Qt6::Test)
+    target_compile_definitions(${name} PRIVATE
+        TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata"
+    )
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+add_flight_test(test_flight)
+add_flight_test(test_json_flight_store)
