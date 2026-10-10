@@ -23,8 +23,8 @@ std::optional<Flight> fromText(const QString& text)
 
 }
 
-SqliteFlightStore::SqliteFlightStore(const QString& filePath)
-    : m_connectionName(QUuid::createUuid().toString())
+SqliteFlightStore::SqliteFlightStore(const QString& filePath, WriteMode writeMode)
+    : m_connectionName(QUuid::createUuid().toString()), m_writeMode(writeMode)
 {
     QDir().mkpath(QFileInfo(filePath).absolutePath());
 
@@ -95,6 +95,25 @@ bool SqliteFlightStore::save(const Flight& flight)
         return false;
     }
     return true;
+}
+
+bool SqliteFlightStore::saveAll(const QList<Flight>& flights)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    const bool useTransaction = (m_writeMode == WriteMode::Transaction);
+
+    if (useTransaction && !db.transaction())
+        return false;
+
+    for (const auto& flight : flights) {
+        if (!save(flight)) {
+            if (useTransaction)
+                db.rollback();
+            return false;
+        }
+    }
+
+    return useTransaction ? db.commit() : true;
 }
 
 std::optional<Flight> SqliteFlightStore::load(const QString& id) const
