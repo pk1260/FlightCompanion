@@ -1,5 +1,6 @@
 #include "api/FlightStatusClient.h"
-#include "storage/JsonFlightStore.h"
+// #include "storage/JsonFlightStore.h"
+#include "storage/SqliteFlightStore.h"
 #include "ui/MainWindow.h"
 
 #include <QApplication>
@@ -20,10 +21,10 @@ int main(int argc, char* argv[])
     }
 
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    const QString storePath = dataDir + "/flights.json";
+    const QString storePath = dataDir + "/flights.db";
     qInfo() << "Storing flights in" << storePath;
 
-    std::unique_ptr<FlightStore> store = std::make_unique<JsonFlightStore>(storePath);
+    std::unique_ptr<FlightStore> store = std::make_unique<SqliteFlightStore>(storePath);
     FlightStatusClient client(apiKey);
 
     MainWindow window(&client, store.get());

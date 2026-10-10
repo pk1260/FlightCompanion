@@ -14,6 +14,7 @@ qt_add_library(FlightCompanionCore STATIC
     src/api/FlightStatusClient.h src/api/FlightStatusClient.cpp
     src/storage/FlightStore.h
     src/storage/JsonFlightStore.h src/storage/JsonFlightStore.cpp
+    src/storage/SqliteFlightStore.h src/storage/SqliteFlightStore.cpp
 )
 target_include_directories(FlightCompanionCore PUBLIC src)
 target_link_libraries(FlightCompanionCore PUBLIC Qt6::Core Qt6::Network Qt6::Sql)
@@ -39,3 +40,4 @@ endfunction()
 
 add_flight_test(test_flight)
 add_flight_test(test_json_flight_store)
+add_flight_test(test_sqlite_flight_store)
