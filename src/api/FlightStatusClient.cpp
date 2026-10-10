@@ -47,6 +47,7 @@ void FlightStatusClient::handleReply(QNetworkReply* reply)
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    qDebug() << "HTTP" << status << reply->url().toString();
 
     if (status == 0) {
         emit requestFailed(tr("Cannot reach the KLM API. Check your internet connection."));
@@ -54,6 +55,10 @@ void FlightStatusClient::handleReply(QNetworkReply* reply)
     }
     if (status == 401 || status == 403) {
         emit requestFailed(tr("The KLM API refused the request. Check your API key."));
+        return;
+    }
+    if (status == 404) {
+        emit flightsReceived({}, reply->readAll());
         return;
     }
     if (status == 429) {
