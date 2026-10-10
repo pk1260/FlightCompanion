@@ -27,6 +27,16 @@ bool JsonFlightStore::save(const Flight& flight)
     return writeToDisk();
 }
 
+bool JsonFlightStore::saveAll(const QList<Flight>& flights)
+{
+    for (const auto& flight : flights) {
+        if (flight.id.isEmpty())
+            return false;
+        m_flights.insert(flight.id, flight);
+    }
+    return writeToDisk();
+}
+
 std::optional<Flight> JsonFlightStore::load(const QString& id) const
 {
     const auto it = m_flights.constFind(id);

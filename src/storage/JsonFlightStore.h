@@ -11,6 +11,7 @@ public:
     explicit JsonFlightStore(QString filePath);
 
     bool save(const Flight& flight) override;
+    bool saveAll(const QList<Flight>& flights) override;
     std::optional<Flight> load(const QString& id) const override;
     QList<Flight> all() const override;
     bool remove(const QString& id) override;
