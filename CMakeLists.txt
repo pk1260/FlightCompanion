@@ -12,6 +12,7 @@ qt_standard_project_setup()
 qt_add_library(FlightCompanionCore STATIC
     src/model/Flight.h src/model/Flight.cpp
     src/api/FlightStatusClient.h src/api/FlightStatusClient.cpp
+    src/service/FlightService.h src/service/FlightService.cpp
     src/storage/FlightStore.h
     src/storage/JsonFlightStore.h src/storage/JsonFlightStore.cpp
     src/storage/SqliteFlightStore.h src/storage/SqliteFlightStore.cpp

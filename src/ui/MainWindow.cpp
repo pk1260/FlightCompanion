@@ -1,5 +1,5 @@
 #include "ui/MainWindow.h"
-#include "api/FlightStatusClient.h"
+#include "service/FlightService.h"
 #include "storage/FlightStore.h"
 
 #include <QDateEdit>
@@ -71,6 +71,13 @@ QString savedBanner(const Flight& flight)
         .arg(flight.fetchedAt.toLocalTime().toString("dd-MM-yyyy HH:mm"));
 }
 
+QString offlineBanner(const Flight& flight)
+{
+    return QString("<p style='color:#b45309;'><b>Offline</b> &middot; showing the saved version "
+                   "&middot; last updated %1</p>")
+        .arg(flight.fetchedAt.toLocalTime().toString("dd-MM-yyyy HH:mm"));
+}
+
 QString listLabel(const Flight& flight)
 {
     QString route;
@@ -86,8 +93,8 @@ QString listLabel(const Flight& flight)
 
 }
 
-MainWindow::MainWindow(FlightStatusClient* client, FlightStore* store, QWidget* parent)
-    : QMainWindow(parent), m_client(client), m_store(store)
+MainWindow::MainWindow(FlightService* service, FlightStore* store, QWidget* parent)
+    : QMainWindow(parent), m_service(service), m_store(store)
 {
     auto* splitter = new QSplitter(this);
     splitter->addWidget(createSidebar());
@@ -102,9 +109,8 @@ MainWindow::MainWindow(FlightStatusClient* client, FlightStore* store, QWidget* 
     // Searching
     connect(m_fetchButton, &QPushButton::clicked, this, &MainWindow::onSearchRequested);
     connect(m_flightInput, &QLineEdit::returnPressed, this, &MainWindow::onSearchRequested);
-    connect(m_client, &FlightStatusClient::flightsReceived, this, &MainWindow::onFlightsReceived);
-    connect(m_client, &FlightStatusClient::requestFailed, this, &MainWindow::onRequestFailed);
-
+    connect(m_service, &FlightService::flightsReady, this, &MainWindow::onFlightsReady);
+    connect(m_service, &FlightService::searchFailed, this, &MainWindow::onSearchFailed);
     // Saved flights
     connect(m_saveButton, &QPushButton::clicked, this, &MainWindow::onSaveClicked);
     connect(m_removeButton, &QPushButton::clicked, this, &MainWindow::onRemoveClicked);
@@ -189,34 +195,51 @@ void MainWindow::onSearchRequested()
     m_fetchButton->setEnabled(false);
     m_saveButton->setEnabled(false);
 
-    m_client->searchFlight(carrier, number, date);
+    m_service->search(carrier, number, date);
 }
 
-void MainWindow::onFlightsReceived(const QList<Flight>& flights, const QByteArray& rawJson)
+void MainWindow::onFlightsReady(const QList<Flight>& flights, const QByteArray& rawJson,
+                                FlightService::Source source)
 {
+
+    const bool fromCache = (source == FlightService::Source::Cache);
+
     m_fetchButton->setEnabled(true);
     m_currentFlights = flights;
-    m_saveButton->setEnabled(!flights.isEmpty());
+    m_saveButton->setEnabled(!flights.isEmpty() && !fromCache);
 
-    const auto doc = QJsonDocument::fromJson(rawJson);
-    m_rawJson->setPlainText(QString::fromUtf8(doc.toJson(QJsonDocument::Indented)));
+    if (fromCache) {
+        m_rawJson->setPlainText("Offline: no data was received from the KLM API.");
+    } else {
+        const auto doc = QJsonDocument::fromJson(rawJson);
+        m_rawJson->setPlainText(QString::fromUtf8(doc.toJson(QJsonDocument::Indented)));
+    }
 
     if (flights.isEmpty()) {
         m_summary->setPlainText("No flight found for this number and date.");
     } else {
         QString html;
-        for (const auto& flight : flights)
+        for (const auto& flight : flights) {
+            if (fromCache)
+                html += offlineBanner(flight);
             html += formatFlight(flight) + "<hr>";
+        }
         m_summary->setHtml(html);
     }
 
     m_tabs->setCurrentWidget(m_summary);
-    statusBar()->showMessage(QString("Received %1 bytes, last updated %2")
-                                 .arg(rawJson.size())
-                                 .arg(QTime::currentTime().toString("HH:mm:ss")));
+
+    if (fromCache) {
+        statusBar()->showMessage("Offline: showing saved data");
+    } else {
+        statusBar()->showMessage(QString("Received %1 bytes, last updated %2")
+                                     .arg(rawJson.size())
+                                     .arg(QTime::currentTime().toString("HH:mm:ss")));
+        refreshSavedList();
+    }
 }
 
-void MainWindow::onRequestFailed(const QString& message)
+void MainWindow::onSearchFailed(const QString& message)
 {
     m_fetchButton->setEnabled(true);
     m_currentFlights.clear();

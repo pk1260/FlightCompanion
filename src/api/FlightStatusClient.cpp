@@ -1,5 +1,6 @@
 #include "api/FlightStatusClient.h"
 
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -36,8 +37,12 @@ void FlightStatusClient::searchFlight(const QString& carrier, int flightNumber, 
     request.setRawHeader("Accept", "application/hal+json");
     request.setTransferTimeout(kTimeoutMs);
 
+    QElapsedTimer timer;
+    timer.start();
+
     QNetworkReply* reply = m_network.get(request);
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, timer] {
+        qDebug() << "Request took" << timer.elapsed() << "ms";
         handleReply(reply);
     });
 }
@@ -50,11 +55,13 @@ void FlightStatusClient::handleReply(QNetworkReply* reply)
     qDebug() << "HTTP" << status << reply->url().toString();
 
     if (status == 0) {
-        emit requestFailed(tr("Cannot reach the KLM API. Check your internet connection."));
+        emit requestFailed(Error::Network,
+            tr("Cannot reach the KLM API. Check your internet connection."));
         return;
     }
     if (status == 401 || status == 403) {
-        emit requestFailed(tr("The KLM API refused the request. Check your API key."));
+        emit requestFailed(Error::Unauthorized,
+            tr("The KLM API refused the request. Check your API key."));
         return;
     }
     if (status == 404) {
@@ -62,11 +69,13 @@ void FlightStatusClient::handleReply(QNetworkReply* reply)
         return;
     }
     if (status == 429) {
-        emit requestFailed(tr("Too many requests to the KLM API. Please wait a moment and try again."));
+        emit requestFailed(Error::RateLimited,
+            tr("Too many requests to the KLM API. Please wait a moment and try again."));
         return;
     }
     if (status != 200) {
-        emit requestFailed(tr("The KLM API returned an unexpected error (HTTP %1).").arg(status));
+        emit requestFailed(Error::Server,
+            tr("The KLM API returned an unexpected error (HTTP %1).").arg(status));
         return;
     }
 
@@ -74,7 +83,7 @@ void FlightStatusClient::handleReply(QNetworkReply* reply)
     QJsonParseError parseError;
     const auto doc = QJsonDocument::fromJson(body, &parseError);
     if (parseError.error != QJsonParseError::NoError) {
-        emit requestFailed(tr("The KLM API sent an invalid response."));
+        emit requestFailed(Error::InvalidResponse, tr("The KLM API sent an invalid response."));
         return;
     }
 

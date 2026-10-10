@@ -1,4 +1,5 @@
 #include "api/FlightStatusClient.h"
+#include "service/FlightService.h"
 // #include "storage/JsonFlightStore.h"
 #include "storage/SqliteFlightStore.h"
 #include "ui/MainWindow.h"
@@ -26,8 +27,10 @@ int main(int argc, char* argv[])
 
     std::unique_ptr<FlightStore> store = std::make_unique<SqliteFlightStore>(storePath);
     FlightStatusClient client(apiKey);
+    FlightService service(&client, store.get());
 
-    MainWindow window(&client, store.get());
+    MainWindow window(&service, store.get());
+
     window.show();
 
     return app.exec();

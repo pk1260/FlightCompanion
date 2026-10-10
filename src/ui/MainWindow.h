@@ -1,12 +1,12 @@
 #pragma once
 
 #include "model/Flight.h"
+#include "service/FlightService.h"
 
 #include <QByteArray>
 #include <QList>
 #include <QMainWindow>
 
-class FlightStatusClient;
 class FlightStore;
 class QDateEdit;
 class QLineEdit;
@@ -20,26 +20,25 @@ class QTextBrowser;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    MainWindow(FlightStatusClient* client, FlightStore* store, QWidget* parent = nullptr);
+    MainWindow(FlightService* service, FlightStore* store, QWidget* parent = nullptr);
 
 private:
     QWidget* createSidebar();
     QWidget* createMainArea();
 
-    // Searching
     void onSearchRequested();
-    void onFlightsReceived(const QList<Flight>& flights, const QByteArray& rawJson);
-    void onRequestFailed(const QString& message);
+    void onFlightsReady(const QList<Flight>& flights, const QByteArray& rawJson,
+                        FlightService::Source source);
+    void onSearchFailed(const QString& message);
 
-    // Saved flights
     void onSaveClicked();
     void onRemoveClicked();
     void onSavedFlightClicked(QListWidgetItem* item);
     void refreshSavedList(const QString& selectId = {});
 
-    FlightStatusClient* m_client;
+    FlightService* m_service;
     FlightStore* m_store;
-    QList<Flight> m_currentFlights; 
+    QList<Flight> m_currentFlights;
 
     QLineEdit* m_flightInput;
     QDateEdit* m_dateInput;
