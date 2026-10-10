@@ -15,6 +15,7 @@ qt_add_library(FlightCompanionCore STATIC
     src/service/FlightService.h src/service/FlightService.cpp
     src/storage/FlightStore.h
     src/storage/JsonFlightStore.h src/storage/JsonFlightStore.cpp
+    src/storage/CborFlightStore.h src/storage/CborFlightStore.cpp
     src/storage/SqliteFlightStore.h src/storage/SqliteFlightStore.cpp
 )
 target_include_directories(FlightCompanionCore PUBLIC src)
@@ -42,3 +43,10 @@ endfunction()
 add_flight_test(test_flight)
 add_flight_test(test_json_flight_store)
 add_flight_test(test_sqlite_flight_store)
+
+# ===== Benchmark =====
+qt_add_executable(storage_benchmark tools/storage_benchmark.cpp)
+target_link_libraries(storage_benchmark PRIVATE FlightCompanionCore)
+target_compile_definitions(storage_benchmark PRIVATE
+    TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata"
+)   
