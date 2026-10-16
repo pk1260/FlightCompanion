@@ -16,6 +16,9 @@ struct FlightStop {
     QDateTime latest;
     QString gate;
     QString terminal;
+    double latitude = 0.0;
+    double longitude = 0.0;
+    bool hasLocation = false;
 
     bool operator==(const FlightStop&) const = default;
 };

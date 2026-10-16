@@ -32,6 +32,13 @@ FlightStop parseKlmStop(const QJsonObject& info)
     if (!gates.isEmpty())
         stop.gate = gates.first().toString();
 
+    const auto location = airport["location"].toObject();
+    if (location.contains("latitude") && location.contains("longitude")) {
+        stop.latitude = location["latitude"].toDouble();
+        stop.longitude = location["longitude"].toDouble();
+        stop.hasLocation = true;
+    }
+
     return stop;
 }
 
@@ -57,7 +64,7 @@ FlightLeg parseKlmLeg(const QJsonObject& leg)
 
 QJsonObject stopToJson(const FlightStop& stop)
 {
-    return {
+    QJsonObject obj{
         {"airportCode", stop.airportCode},
         {"airportName", stop.airportName},
         {"city",        stop.city},
@@ -66,6 +73,12 @@ QJsonObject stopToJson(const FlightStop& stop)
         {"gate",        stop.gate},
         {"terminal",    stop.terminal},
     };
+
+    if (stop.hasLocation) {
+        obj["latitude"] = stop.latitude;
+        obj["longitude"] = stop.longitude;
+    }
+    return obj;
 }
 
 FlightStop stopFromJson(const QJsonObject& obj)
@@ -78,6 +91,13 @@ FlightStop stopFromJson(const QJsonObject& obj)
     stop.latest      = parseTime(obj["latest"]);
     stop.gate        = obj["gate"].toString();
     stop.terminal    = obj["terminal"].toString();
+
+    if (obj.contains("latitude") && obj.contains("longitude")) {
+        stop.latitude = obj["latitude"].toDouble();
+        stop.longitude = obj["longitude"].toDouble();
+        stop.hasLocation = true;
+    }
+    
     return stop;
 }
 

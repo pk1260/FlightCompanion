@@ -27,8 +27,15 @@ target_link_libraries(FlightCompanionCore PUBLIC Qt6::Core Qt6::Network Qt6::Sql
 qt_add_executable(FlightCompanion
     src/main.cpp
     src/ui/MainWindow.h src/ui/MainWindow.cpp
+    src/ui/FlightMapWidget.h src/ui/FlightMapWidget.cpp
 )
 target_link_libraries(FlightCompanion PRIVATE FlightCompanionCore Qt6::Widgets)
+
+qt_add_resources(FlightCompanion "maps"
+    PREFIX "/maps"
+    BASE "resources"
+    FILES "resources/ne_110m_land.geojson"
+)   
 
 # ===== Unit tests =====
 enable_testing()

@@ -51,6 +51,13 @@ void TestFlight::parsesKlmResponse()
     QCOMPARE(leg.aircraftTypeCode, QString("32Q"));
     QVERIFY(leg.wifiEnabled);
     QCOMPARE(leg.delayReasons.size(), 1);
+
+    QVERIFY(leg.departure.hasLocation);
+    QCOMPARE(leg.departure.latitude, 52.3083);
+    QCOMPARE(leg.departure.longitude, 4.7681);
+    QVERIFY(leg.arrival.hasLocation);
+    QCOMPARE(leg.arrival.latitude, 51.4714);
+    QCOMPARE(leg.arrival.longitude, -0.4528);
 }
 
 void TestFlight::roundTripsThroughOwnJson()

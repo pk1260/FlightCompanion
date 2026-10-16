@@ -7,7 +7,9 @@
 #include <QList>
 #include <QMainWindow>
 
+class AmenitiesProvider;
 class FlightStore;
+class FlightMapWidget;
 class QDateEdit;
 class QLineEdit;
 class QListWidget;
@@ -16,7 +18,6 @@ class QPlainTextEdit;
 class QPushButton;
 class QTabWidget;
 class QTextBrowser;
-class AmenitiesProvider;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -49,6 +50,7 @@ private:
     QTabWidget* m_tabs;
     QTextBrowser* m_summary;
     QPlainTextEdit* m_rawJson;
+    FlightMapWidget* m_map;
     QPushButton* m_saveButton;
 
     QListWidget* m_savedList;
