@@ -16,11 +16,13 @@ class QPlainTextEdit;
 class QPushButton;
 class QTabWidget;
 class QTextBrowser;
+class AmenitiesProvider;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    MainWindow(FlightService* service, FlightStore* store, QWidget* parent = nullptr);
+MainWindow(FlightService* service, FlightStore* store, const AmenitiesProvider* amenities,
+    QWidget* parent = nullptr);
 
 private:
     QWidget* createSidebar();
@@ -38,6 +40,7 @@ private:
 
     FlightService* m_service;
     FlightStore* m_store;
+    const AmenitiesProvider* m_amenities;
     QList<Flight> m_currentFlights;
 
     QLineEdit* m_flightInput;

@@ -1,6 +1,7 @@
 #include "ui/MainWindow.h"
 #include "service/FlightService.h"
 #include "storage/FlightStore.h"
+#include "amenities/AmenitiesProvider.h"
 
 #include <QDateEdit>
 #include <QDateTime>
@@ -18,6 +19,9 @@
 #include <QTabWidget>
 #include <QTextBrowser>
 #include <QVBoxLayout>
+#include <QStatusBar>
+#include <QStringList>
+#include <QTabWidget>
 
 namespace {
 
@@ -45,7 +49,50 @@ QString formatStop(const QString& title, const FlightStop& stop)
     return html;
 }
 
-QString formatFlight(const Flight& flight)
+QString formatOnboard(const FlightLeg& leg, const QString& haul, const AmenitiesProvider* provider)
+{
+    QString html = "<h3>On board</h3>";
+
+    QStringList facts;
+    if (!leg.aircraftType.isEmpty())
+        facts << leg.aircraftType.toHtmlEscaped();
+    facts << (leg.wifiEnabled ? "Wi-Fi available" : "No Wi-Fi");
+    html += "<p>" + facts.join(" &middot; ") + "</p>";
+
+    if (!provider)
+        return html;
+
+    bool anyAmenities = false;
+    for (const QString& cabin : {QStringLiteral("ECONOMY"), QStringLiteral("BUSINESS")}) {
+        const auto amenities = provider->amenitiesFor(leg.aircraftTypeCode, haul, cabin);
+        if (amenities.isEmpty())
+            continue;
+        anyAmenities = true;
+
+        QStringList labels;
+        for (const auto& amenity : amenities)
+            labels << amenity.label.toHtmlEscaped();
+
+        html += QString("<p><b>%1</b><br>%2</p>")
+                    .arg(cabin == "ECONOMY" ? "Economy" : "Business", labels.join(" &middot; "));
+    }
+    if (!anyAmenities)
+        html += "<p><i>No on-board information for this aircraft type.</i></p>";
+
+    const auto items = provider->entertainmentFor(haul);
+    if (items.isEmpty()) {
+        html += "<p><i>No backseat entertainment on this flight.</i></p>";
+    } else {
+        QStringList titles;
+        for (const auto& item : items)
+            titles << item.title.toHtmlEscaped();
+        html += "<p><b>Entertainment</b><br>" + titles.join("<br>") + "</p>";
+    }
+
+    return html;
+}
+
+QString formatFlight(const Flight& flight, const AmenitiesProvider* amenities = nullptr)
 {
     QString html = QString("<h2>%1%2 &mdash; %3</h2>")
                        .arg(flight.carrier)
@@ -55,9 +102,7 @@ QString formatFlight(const Flight& flight)
     for (const auto& leg : flight.legs) {
         html += formatStop("Departure", leg.departure);
         html += formatStop("Arrival", leg.arrival);
-
-        if (!leg.aircraftType.isEmpty())
-            html += QString("<p>Aircraft: %1</p>").arg(leg.aircraftType.toHtmlEscaped());
+        html += formatOnboard(leg, flight.haul, amenities);
 
         for (const auto& reason : leg.delayReasons)
             html += QString("<p><i>%1</i></p>").arg(reason.toHtmlEscaped());
@@ -93,8 +138,9 @@ QString listLabel(const Flight& flight)
 
 }
 
-MainWindow::MainWindow(FlightService* service, FlightStore* store, QWidget* parent)
-    : QMainWindow(parent), m_service(service), m_store(store)
+MainWindow::MainWindow(FlightService* service, FlightStore* store,
+    const AmenitiesProvider* amenities, QWidget* parent)
+: QMainWindow(parent), m_service(service), m_store(store), m_amenities(amenities)
 {
     auto* splitter = new QSplitter(this);
     splitter->addWidget(createSidebar());
@@ -220,9 +266,10 @@ void MainWindow::onFlightsReady(const QList<Flight>& flights, const QByteArray& 
     } else {
         QString html;
         for (const auto& flight : flights) {
-            if (fromCache)
+            if (fromCache) {
                 html += offlineBanner(flight);
-            html += formatFlight(flight) + "<hr>";
+            }
+            html += formatFlight(flight, m_amenities) + "<hr>";
         }
         m_summary->setHtml(html);
     }
@@ -301,7 +348,7 @@ void MainWindow::onSavedFlightClicked(QListWidgetItem* item)
 
     m_rawJson->setPlainText(
         QString::fromUtf8(QJsonDocument(flight->toJson()).toJson(QJsonDocument::Indented)));
-    m_summary->setHtml(savedBanner(*flight) + formatFlight(*flight));
+        m_summary->setHtml(savedBanner(*flight) + formatFlight(*flight, m_amenities));
     m_tabs->setCurrentWidget(m_summary);
     statusBar()->showMessage("Showing saved flight");
 }

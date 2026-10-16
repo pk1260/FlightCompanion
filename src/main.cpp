@@ -3,6 +3,7 @@
 // #include "storage/JsonFlightStore.h"
 #include "storage/SqliteFlightStore.h"
 #include "ui/MainWindow.h"
+#include "amenities/SqliteAmenitiesProvider.h"
 
 #include <QApplication>
 #include <QMessageBox>
@@ -26,10 +27,12 @@ int main(int argc, char* argv[])
     qInfo() << "Storing flights in" << storePath;
 
     std::unique_ptr<FlightStore> store = std::make_unique<SqliteFlightStore>(storePath);
+    SqliteAmenitiesProvider amenities(dataDir + "/amenities.db");
+
     FlightStatusClient client(apiKey);
     FlightService service(&client, store.get());
 
-    MainWindow window(&service, store.get());
+    MainWindow window(&service, store.get(), &amenities);
 
     window.show();
 
