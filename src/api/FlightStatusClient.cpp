@@ -60,8 +60,21 @@ void FlightStatusClient::handleReply(QNetworkReply* reply)
         return;
     }
     if (status == 401 || status == 403) {
+        const QByteArray body = reply->readAll();
+
+        if (body.contains("Over Rate")) {
+            emit requestFailed(Error::RateLimited,
+                               tr("The KLM API has reached its daily limit. Try again tomorrow."));
+            return;
+        }
+        if (body.contains("Over Qps")) {
+            emit requestFailed(Error::RateLimited,
+                               tr("Too many requests per second. Please wait a moment."));
+            return;
+        }
+
         emit requestFailed(Error::Unauthorized,
-            tr("The KLM API refused the request. Check your API key."));
+                           tr("The KLM API refused the request. Check your API key."));
         return;
     }
     if (status == 404) {

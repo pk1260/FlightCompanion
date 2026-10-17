@@ -30,7 +30,9 @@ void FlightService::onRequestFailed(FlightStatusClient::Error error, const QStri
 {
     qDebug() << "Service: request failed:" << message;
 
-    if (error != FlightStatusClient::Error::Network) {
+    const bool canUseStored = (error == FlightStatusClient::Error::Network
+                               || error == FlightStatusClient::Error::RateLimited);
+    if (!canUseStored) {
         emit searchFailed(message);
         return;
     }
