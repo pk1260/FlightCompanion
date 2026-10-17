@@ -2,6 +2,7 @@
 #include "service/FlightService.h"
 #include "storage/FlightStore.h"
 #include "amenities/AmenitiesProvider.h"
+#include "ui/FlightMapWidget.h"
 
 #include <QDateEdit>
 #include <QDateTime>
@@ -24,118 +25,196 @@
 #include <QTabWidget>
 
 namespace {
+    QString formatClock(const QDateTime& time)
+    {
+        return time.isValid() ? time.toString("HH:mm") : "-";
+    }
 
-QString formatTime(const QDateTime& time)
-{
-    return time.isValid() ? time.toString("dd-MM HH:mm") : "-";
-}
+    QString formatDuration(const QString& iso)
+    {
+        static const QRegularExpression re(R"(^PT(?:(\d+)H)?(?:(\d+)M)?)");
+        const auto match = re.match(iso);
+        if (!match.hasMatch())
+            return {};
+    
+        const int hours = match.captured(1).toInt();
+        const int minutes = match.captured(2).toInt();
+        return hours > 0 ? QString("%1h %2m").arg(hours).arg(minutes)
+                         : QString("%1m").arg(minutes);
+    }
 
-QString formatStop(const QString& title, const FlightStop& stop)
-{
-    QString html = QString("<h3>%1: %2 (%3)</h3>")
-                       .arg(title, stop.airportName.toHtmlEscaped(), stop.airportCode);
-
-    html += QString("Scheduled: %1<br>").arg(formatTime(stop.scheduled));
-
-    if (stop.latest.isValid())
-        html += QString("Latest: <b>%1</b><br>").arg(formatTime(stop.latest));
-
-    if (!stop.gate.isEmpty())
-        html += QString("Gate: %1<br>").arg(stop.gate.toHtmlEscaped());
-
-    if (!stop.terminal.isEmpty())
-        html += QString("Terminal: %1<br>").arg(stop.terminal.toHtmlEscaped());
-
-    return html;
-}
-
-QString formatOnboard(const FlightLeg& leg, const QString& haul, const AmenitiesProvider* provider)
-{
-    QString html = "<h3>On board</h3>";
-
-    QStringList facts;
-    if (!leg.aircraftType.isEmpty())
-        facts << leg.aircraftType.toHtmlEscaped();
-    facts << (leg.wifiEnabled ? "Wi-Fi available" : "No Wi-Fi");
-    html += "<p>" + facts.join(" &middot; ") + "</p>";
-
-    if (!provider)
+    QString statusColor(const QString& status)
+    {
+        if (status.contains("CANCEL"))
+            return "#d64545";
+        if (status.contains("DELAY"))
+            return "#e08a1e";
+        if (status == "ARRIVED" || status == "ON_TIME" || status == "DEPARTED")
+            return "#2e9e5b";
+        if (status == "SCHEDULED")
+            return "#1f6feb";
+        return "#5b6b7f";
+    }
+    
+    QString banner(const QString& text, const QString& background, const QString& color)
+    {
+        return QString("<table width='100%' cellpadding='10' bgcolor='%1'>"
+                       "<tr><td style='color:%2;'>%3</td></tr></table><br>")
+            .arg(background, color, text);
+    }
+    
+    QString formatStop(const QString& label, const FlightStop& stop, const QString& align)
+    {
+        const auto line = [&](const QString& style, const QString& text) {
+            return QString("<p align='%1' style='margin:0; %2'>%3</p>").arg(align, style, text);
+        };
+    
+        const QString place = stop.city.isEmpty() ? stop.airportName : stop.city;
+    
+        QString html;
+        html += line("color:#8a94a3; font-size:9pt;", label.toUpper());
+        html += line("color:#0b2545; font-size:24pt; font-weight:bold;", stop.airportCode.toHtmlEscaped());
+        html += line("color:#5b6b7f;", place.toHtmlEscaped());
+    
+        const bool changed = stop.latest.isValid() && stop.latest != stop.scheduled;
+        if (changed) {
+            html += line("color:#e08a1e; font-size:15pt; font-weight:bold;", formatClock(stop.latest));
+            html += line("color:#8a94a3;", "<s>" + formatClock(stop.scheduled) + "</s>");
+        } else {
+            html += line("color:#0b2545; font-size:15pt; font-weight:bold;", formatClock(stop.scheduled));
+        }
+    
+        if (stop.scheduled.isValid())
+            html += line("color:#8a94a3;", stop.scheduled.toString("ddd d MMM"));
+    
+        QStringList extras;
+        if (!stop.terminal.isEmpty())
+            extras << "Terminal " + stop.terminal.toHtmlEscaped();
+        if (!stop.gate.isEmpty())
+            extras << "Gate " + stop.gate.toHtmlEscaped();
+        if (!extras.isEmpty())
+            html += line("color:#0b2545; font-weight:bold;", extras.join(" &middot; "));
+    
         return html;
-
-    bool anyAmenities = false;
-    for (const QString& cabin : {QStringLiteral("ECONOMY"), QStringLiteral("BUSINESS")}) {
-        const auto amenities = provider->amenitiesFor(leg.aircraftTypeCode, haul, cabin);
-        if (amenities.isEmpty())
-            continue;
-        anyAmenities = true;
-
-        QStringList labels;
-        for (const auto& amenity : amenities)
-            labels << amenity.label.toHtmlEscaped();
-
-        html += QString("<p><b>%1</b><br>%2</p>")
-                    .arg(cabin == "ECONOMY" ? "Economy" : "Business", labels.join(" &middot; "));
     }
-    if (!anyAmenities)
-        html += "<p><i>No on-board information for this aircraft type.</i></p>";
-
-    const auto items = provider->entertainmentFor(haul);
-    if (items.isEmpty()) {
-        html += "<p><i>No backseat entertainment on this flight.</i></p>";
-    } else {
-        QStringList titles;
-        for (const auto& item : items)
-            titles << item.title.toHtmlEscaped();
-        html += "<p><b>Entertainment</b><br>" + titles.join("<br>") + "</p>";
+    
+    QString formatOnboard(const FlightLeg& leg, const QString& haul, const AmenitiesProvider* provider)
+    {
+        QString html = "<table width='100%' cellpadding='12' bgcolor='#f4f6f9'><tr><td>";
+        html += "<p style='margin:0; color:#8a94a3; font-size:9pt;'>ON BOARD</p>";
+    
+        QStringList facts;
+        if (!leg.aircraftType.isEmpty())
+            facts << leg.aircraftType.toHtmlEscaped();
+        facts << (leg.wifiEnabled ? "Wi-Fi available" : "No Wi-Fi");
+        html += "<p style='margin:4px 0; color:#0b2545; font-weight:bold;'>"
+              + facts.join(" &middot; ") + "</p>";
+    
+        if (provider) {
+            bool anyAmenities = false;
+            for (const QString& cabin : {QStringLiteral("ECONOMY"), QStringLiteral("BUSINESS")}) {
+                const auto amenities = provider->amenitiesFor(leg.aircraftTypeCode, haul, cabin);
+                if (amenities.isEmpty())
+                    continue;
+                anyAmenities = true;
+    
+                QStringList labels;
+                for (const auto& amenity : amenities)
+                    labels << amenity.label.toHtmlEscaped();
+    
+                html += QString("<p style='margin:4px 0; color:#0b2545;'><b>%1</b><br>"
+                                "<span style='color:#5b6b7f;'>%2</span></p>")
+                            .arg(cabin == "ECONOMY" ? "Economy" : "Business",
+                                 labels.join(" &middot; "));
+            }
+            if (!anyAmenities)
+                html += "<p style='margin:4px 0; color:#5b6b7f;'><i>No on-board information "
+                        "for this aircraft type.</i></p>";
+    
+            const auto items = provider->entertainmentFor(haul);
+            if (items.isEmpty()) {
+                html += "<p style='margin:4px 0; color:#5b6b7f;'><i>No seatback entertainment "
+                        "on this flight.</i></p>";
+            } else {
+                QStringList titles;
+                for (const auto& item : items)
+                    titles << item.title.toHtmlEscaped();
+                html += "<p style='margin:4px 0; color:#0b2545;'><b>Entertainment</b><br>"
+                        "<span style='color:#5b6b7f;'>" + titles.join("<br>") + "</span></p>";
+            }
+    
+            html += "<p style='margin:6px 0 0 0; color:#8a94a3; font-size:8pt;'>"
+                    "On-board information is sample data.</p>";
+        }
+    
+        html += "</td></tr></table>";
+        return html;
+    }
+    
+    QString formatFlight(const Flight& flight, const AmenitiesProvider* amenities = nullptr)
+    {
+        QString html = "<table width='100%' cellpadding='16' bgcolor='#ffffff'><tr><td>";
+    
+        html += QString("<table width='100%'><tr>"
+                        "<td><span style='font-size:18pt; font-weight:bold; color:#0b2545;'>%1%2</span><br>"
+                        "<span style='color:#8a94a3;'>%3</span></td>"
+                        "<td align='right'><span style='background-color:%4; color:#ffffff; "
+                        "font-weight:bold;'>&nbsp;&nbsp;%5&nbsp;&nbsp;</span></td>"
+                        "</tr></table>")
+                    .arg(flight.carrier)
+                    .arg(flight.number)
+                    .arg(flight.airlineName.toHtmlEscaped(),
+                         statusColor(flight.status),
+                         flight.statusText.toUpper().toHtmlEscaped());
+    
+        for (const auto& leg : flight.legs) {
+            html += QString("<br><table width='100%'><tr>"
+                            "<td width='40%' valign='top'>%1</td>"
+                            "<td width='20%' valign='middle'>"
+                            "<p align='center' style='margin:0; color:#1f6feb; font-size:20pt;'>&#9992;</p>"
+                            "<p align='center' style='margin:0; color:#8a94a3;'>%2</p></td>"
+                            "<td width='40%' valign='top'>%3</td>"
+                            "</tr></table><br>")
+                        .arg(formatStop("Departure", leg.departure, "left"),
+                             formatDuration(leg.scheduledDuration),
+                             formatStop("Arrival", leg.arrival, "right"));
+    
+            for (const auto& reason : leg.delayReasons)
+                html += banner(reason.toHtmlEscaped(), "#fff4e5", "#8a5300");
+    
+            html += formatOnboard(leg, flight.haul, amenities);
+        }
+    
+        html += "</td></tr></table><br>";
+        return html;
+    }
+    
+    QString savedBanner(const Flight& flight)
+    {
+        return banner(QString("<b>Saved flight</b> &middot; last updated %1")
+                          .arg(flight.fetchedAt.toLocalTime().toString("dd-MM-yyyy HH:mm")),
+                      "#e8eef7", "#334e68");
+    }
+    
+    QString offlineBanner(const Flight& flight)
+    {
+        return banner(QString("<b>Offline</b> &middot; showing the saved version &middot; last updated %1")
+                          .arg(flight.fetchedAt.toLocalTime().toString("dd-MM-yyyy HH:mm")),
+                      "#fff4e5", "#8a5300");
     }
 
-    return html;
-}
-
-QString formatFlight(const Flight& flight, const AmenitiesProvider* amenities = nullptr)
-{
-    QString html = QString("<h2>%1%2 &mdash; %3</h2>")
-                       .arg(flight.carrier)
-                       .arg(flight.number)
-                       .arg(flight.statusText.toHtmlEscaped());
-
-    for (const auto& leg : flight.legs) {
-        html += formatStop("Departure", leg.departure);
-        html += formatStop("Arrival", leg.arrival);
-        html += formatOnboard(leg, flight.haul, amenities);
-
-        for (const auto& reason : leg.delayReasons)
-            html += QString("<p><i>%1</i></p>").arg(reason.toHtmlEscaped());
-    }
-    return html;
-}
-
-QString savedBanner(const Flight& flight)
-{
-    return QString("<p style='color:#5b6b7f;'><i>Saved flight &middot; last updated %1</i></p>")
-        .arg(flight.fetchedAt.toLocalTime().toString("dd-MM-yyyy HH:mm"));
-}
-
-QString offlineBanner(const Flight& flight)
-{
-    return QString("<p style='color:#b45309;'><b>Offline</b> &middot; showing the saved version "
-                   "&middot; last updated %1</p>")
-        .arg(flight.fetchedAt.toLocalTime().toString("dd-MM-yyyy HH:mm"));
-}
-
-QString listLabel(const Flight& flight)
-{
-    QString route;
-    if (!flight.legs.isEmpty())
-        route = flight.legs.first().departure.airportCode + " -> "
-              + flight.legs.last().arrival.airportCode;
-
-    return QString("%1%2  %3  %4")
-        .arg(flight.carrier)
-        .arg(flight.number)
-        .arg(route, flight.scheduleDate.toString("dd-MM-yyyy"));
-}
-
+    QString listLabel(const Flight& flight)
+    {
+        QString route;
+        if (!flight.legs.isEmpty())
+            route = flight.legs.first().departure.airportCode + "  \u2192  "
+                  + flight.legs.last().arrival.airportCode;
+    
+        return QString("%1%2   %3\n%4")
+            .arg(flight.carrier)
+            .arg(flight.number)
+            .arg(route, flight.scheduleDate.toString("d MMM yyyy"));
+    }    
 }
 
 MainWindow::MainWindow(FlightService* service, FlightStore* store,
@@ -203,8 +282,10 @@ QWidget* MainWindow::createMainArea()
     m_rawJson = new QPlainTextEdit(area);
     m_rawJson->setReadOnly(true);
 
+    m_map = new FlightMapWidget(area);
     m_tabs = new QTabWidget(area);
     m_tabs->addTab(m_summary, "Flight");
+    m_tabs->addTab(m_map, "Map");
     m_tabs->addTab(m_rawJson, "Raw JSON");
 
     m_saveButton = new QPushButton("Save flight", area);
@@ -247,7 +328,7 @@ void MainWindow::onSearchRequested()
 void MainWindow::onFlightsReady(const QList<Flight>& flights, const QByteArray& rawJson,
                                 FlightService::Source source)
 {
-
+    
     const bool fromCache = (source == FlightService::Source::Cache);
 
     m_fetchButton->setEnabled(true);
@@ -283,6 +364,12 @@ void MainWindow::onFlightsReady(const QList<Flight>& flights, const QByteArray& 
                                      .arg(rawJson.size())
                                      .arg(QTime::currentTime().toString("HH:mm:ss")));
         refreshSavedList();
+    }
+
+    if (flights.isEmpty()) {
+        m_map->clear();
+    } else {
+        m_map->setFlight(flights.first());
     }
 }
 
