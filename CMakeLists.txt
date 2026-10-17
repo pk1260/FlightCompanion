@@ -19,6 +19,7 @@ qt_add_library(FlightCompanionCore STATIC
     src/storage/SqliteFlightStore.h src/storage/SqliteFlightStore.cpp
     src/amenities/AmenitiesProvider.h
     src/amenities/SqliteAmenitiesProvider.h src/amenities/SqliteAmenitiesProvider.cpp
+    src/sync/SyncStrategy.h src/sync/SyncStrategy.cpp
 )
 target_include_directories(FlightCompanionCore PUBLIC src)
 target_link_libraries(FlightCompanionCore PUBLIC Qt6::Core Qt6::Network Qt6::Sql)
@@ -53,6 +54,7 @@ add_flight_test(test_flight)
 add_flight_test(test_json_flight_store)
 add_flight_test(test_sqlite_flight_store)
 add_flight_test(test_sqlite_amenities_provider)
+add_flight_test(test_sync_strategy)
 
 # ===== Benchmark =====
 qt_add_executable(storage_benchmark tools/storage_benchmark.cpp)
