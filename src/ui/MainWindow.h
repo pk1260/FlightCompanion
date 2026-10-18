@@ -3,6 +3,7 @@
 #include "model/Flight.h"
 #include "service/FlightService.h"
 
+#include <optional>
 #include <QByteArray>
 #include <QList>
 #include <QMainWindow>
@@ -11,6 +12,7 @@ class AmenitiesProvider;
 class FlightStore;
 class FlightMapWidget;
 class QDateEdit;
+class QLabel;
 class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
@@ -39,6 +41,9 @@ private:
     void onSavedFlightClicked(QListWidgetItem* item);
     void refreshSavedList(const QString& selectId = {});
 
+    void onRefreshClicked();
+    void onStatsChanged(const SyncStats& stats);
+
     FlightService* m_service;
     FlightStore* m_store;
     const AmenitiesProvider* m_amenities;
@@ -55,4 +60,7 @@ private:
 
     QListWidget* m_savedList;
     QPushButton* m_removeButton;
+    QPushButton* m_refreshButton;
+    QLabel* m_statsLabel;
+    std::optional<Flight> m_shownFlight;
 };

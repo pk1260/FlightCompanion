@@ -4,6 +4,7 @@
 #include "storage/SqliteFlightStore.h"
 #include "ui/MainWindow.h"
 #include "amenities/SqliteAmenitiesProvider.h"
+#include "sync/SyncStrategy.h"
 
 #include <QApplication>
 #include <QMessageBox>
@@ -90,7 +91,8 @@ int main(int argc, char* argv[])
     SqliteAmenitiesProvider amenities(dataDir + "/amenities.db");
 
     FlightStatusClient client(apiKey);
-    FlightService service(&client, store.get());
+    StatusBasedStrategy strategy;
+    FlightService service(&client, store.get(), &strategy);
 
     MainWindow window(&service, store.get(), &amenities);
 

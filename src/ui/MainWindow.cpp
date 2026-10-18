@@ -195,6 +195,14 @@ namespace {
                           .arg(flight.fetchedAt.toLocalTime().toString("dd-MM-yyyy HH:mm")),
                       "#e8eef7", "#334e68");
     }
+
+    QString freshBanner(const Flight& flight)
+    {
+        return banner(QString("<b>Saved flight</b> &middot; still up to date &middot; last updated %1 "
+                            "&middot; no request needed")
+                        .arg(flight.fetchedAt.toLocalTime().toString("HH:mm")),
+                    "#e8eef7", "#334e68");
+    }
     
     QString offlineBanner(const Flight& flight)
     {
@@ -244,7 +252,18 @@ MainWindow::MainWindow(FlightService* service, FlightStore* store,
         m_removeButton->setEnabled(m_savedList->currentItem() != nullptr);
     });
 
+    connect(m_refreshButton, &QPushButton::clicked, this, &MainWindow::onRefreshClicked);
+    connect(m_service, &FlightService::statsChanged, this, &MainWindow::onStatsChanged);
+    connect(m_service, &FlightService::savedFlightsChanged, this, [this] {
+        const auto* item = m_savedList->currentItem();
+        refreshSavedList(item ? item->data(Qt::UserRole).toString() : QString());
+    });
+
     refreshSavedList();
+
+    m_statsLabel = new QLabel(this);
+    statusBar()->addPermanentWidget(m_statsLabel);
+    onStatsChanged(m_service->stats());
 }
 
 QWidget* MainWindow::createSidebar()
@@ -291,13 +310,19 @@ QWidget* MainWindow::createMainArea()
     m_saveButton = new QPushButton("Save flight", area);
     m_saveButton->setEnabled(false);
 
+    m_refreshButton = new QPushButton("Refresh", area);
+    m_refreshButton->setEnabled(false);
+
     searchRow->addWidget(m_flightInput);
     searchRow->addWidget(m_dateInput);
     searchRow->addWidget(m_fetchButton);
 
     layout->addLayout(searchRow);
     layout->addWidget(m_tabs);
-    layout->addWidget(m_saveButton);
+    auto* buttonRow = new QHBoxLayout;
+    buttonRow->addWidget(m_saveButton);
+    buttonRow->addWidget(m_refreshButton);
+    layout->addLayout(buttonRow);
 
     return area;
 }
@@ -326,50 +351,55 @@ void MainWindow::onSearchRequested()
 }
 
 void MainWindow::onFlightsReady(const QList<Flight>& flights, const QByteArray& rawJson,
-                                FlightService::Source source)
+    FlightService::Source source)
 {
-    
-    const bool fromCache = (source == FlightService::Source::Cache);
-
     m_fetchButton->setEnabled(true);
     m_currentFlights = flights;
-    m_saveButton->setEnabled(!flights.isEmpty() && !fromCache);
+    m_saveButton->setEnabled(!flights.isEmpty() && source == FlightService::Source::Network);
+    m_refreshButton->setEnabled(!flights.isEmpty());
 
-    if (fromCache) {
-        m_rawJson->setPlainText("Offline: no data was received from the KLM API.");
-    } else {
+    if (flights.isEmpty())
+        m_shownFlight.reset();
+    else
+        m_shownFlight = flights.first();
+
+    if (source == FlightService::Source::Network) {
         const auto doc = QJsonDocument::fromJson(rawJson);
         m_rawJson->setPlainText(QString::fromUtf8(doc.toJson(QJsonDocument::Indented)));
+    } else {
+        m_rawJson->setPlainText("No request was made: this flight comes from local storage.");
     }
 
     if (flights.isEmpty()) {
         m_summary->setPlainText("No flight found for this number and date.");
+        m_map->clear();
     } else {
         QString html;
         for (const auto& flight : flights) {
-            if (fromCache) {
+            if (source == FlightService::Source::Cache) {
                 html += offlineBanner(flight);
+            } else if (source == FlightService::Source::Fresh) {
+                html += freshBanner(flight);
             }
-            html += formatFlight(flight, m_amenities) + "<hr>";
+            html += formatFlight(flight, m_amenities);
         }
+
         m_summary->setHtml(html);
+        m_map->setFlight(flights.first());
     }
 
     m_tabs->setCurrentWidget(m_summary);
 
-    if (fromCache) {
-        statusBar()->showMessage("Offline: showing saved data");
-    } else {
-        statusBar()->showMessage(QString("Received %1 bytes, last updated %2")
-                                     .arg(rawJson.size())
-                                     .arg(QTime::currentTime().toString("HH:mm:ss")));
-        refreshSavedList();
-    }
-
-    if (flights.isEmpty()) {
-        m_map->clear();
-    } else {
-        m_map->setFlight(flights.first());
+    switch (source) {
+        case FlightService::Source::Network:
+            statusBar()->showMessage(QString("Received %1 bytes from KLM").arg(rawJson.size()), 5000);
+            break;
+        case FlightService::Source::Fresh:
+            statusBar()->showMessage("Saved version is still up to date: no request needed", 5000);
+            break;
+        case FlightService::Source::Cache:
+            statusBar()->showMessage("Showing saved data", 5000);
+            break;
     }
 }
 
@@ -379,6 +409,7 @@ void MainWindow::onSearchFailed(const QString& message)
     m_currentFlights.clear();
     m_saveButton->setEnabled(false);
     m_summary->setPlainText(message);
+    m_refreshButton->setEnabled(m_shownFlight.has_value());
 }
 
 void MainWindow::onSaveClicked()
@@ -432,12 +463,31 @@ void MainWindow::onSavedFlightClicked(QListWidgetItem* item)
 
     m_currentFlights.clear();
     m_saveButton->setEnabled(false);
-
-    m_rawJson->setPlainText(
-        QString::fromUtf8(QJsonDocument(flight->toJson()).toJson(QJsonDocument::Indented)));
-        m_summary->setHtml(savedBanner(*flight) + formatFlight(*flight, m_amenities));
+    m_refreshButton->setEnabled(true);
+    m_shownFlight = *flight;
+    m_summary->setHtml(savedBanner(*flight) + formatFlight(*flight, m_amenities));
+    m_map->setFlight(*flight);
     m_tabs->setCurrentWidget(m_summary);
-    statusBar()->showMessage("Showing saved flight");
+
+    m_service->search(flight->carrier, flight->number, flight->scheduleDate);
+}
+
+void MainWindow::onRefreshClicked()
+{
+    if (!m_shownFlight)
+        return;
+
+    m_refreshButton->setEnabled(false);
+    statusBar()->showMessage("Refreshing...");
+    m_service->refresh(*m_shownFlight);
+}
+
+void MainWindow::onStatsChanged(const SyncStats& stats)
+{
+    m_statsLabel->setText(QString("Requests today: %1 / %2  ·  saved by cache: %3")
+                              .arg(stats.requestsToday)
+                              .arg(stats.dailyLimit)
+                              .arg(stats.cacheHits));
 }
 
 void MainWindow::refreshSavedList(const QString& selectId)
