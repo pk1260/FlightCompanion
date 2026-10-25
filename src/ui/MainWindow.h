@@ -2,6 +2,7 @@
 
 #include "model/Flight.h"
 #include "service/FlightService.h"
+#include "service/WeatherService.h"
 
 #include <optional>
 #include <QByteArray>
@@ -25,9 +26,11 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
 MainWindow(FlightService* service, FlightStore* store, const AmenitiesProvider* amenities,
-    QWidget* parent = nullptr);
+    WeatherService* weather, QWidget* parent = nullptr);
 
 private:
+    enum class Banner { None, Saved, Fresh, Offline };
+
     QWidget* createSidebar();
     QWidget* createMainArea();
 
@@ -44,6 +47,13 @@ private:
     void onRefreshClicked();
     void onStatsChanged(const SyncStats& stats);
 
+    void onWeatherReady(const WeatherReport& report, WeatherService::Source source);
+    void onWeatherFailed(const QString& locationKey, const QString& message);
+
+    void showFlights(const QList<Flight>& flights, Banner banner);
+    void clearFlights(const QString& message);
+    void renderDestination();
+
     FlightService* m_service;
     FlightStore* m_store;
     const AmenitiesProvider* m_amenities;
@@ -56,6 +66,8 @@ private:
     QTextBrowser* m_summary;
     QPlainTextEdit* m_rawJson;
     FlightMapWidget* m_map;
+    QTextBrowser* m_onboard;
+    QTextBrowser* m_destination;
     QPushButton* m_saveButton;
 
     QListWidget* m_savedList;
@@ -63,4 +75,9 @@ private:
     QPushButton* m_refreshButton;
     QLabel* m_statsLabel;
     std::optional<Flight> m_shownFlight;
+
+    WeatherService* m_weather;
+    std::optional<WeatherReport> m_weatherReport;
+    WeatherService::Source m_weatherSource = WeatherService::Source::Network;
+    QString m_weatherStatus;
 };

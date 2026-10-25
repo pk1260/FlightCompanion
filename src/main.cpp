@@ -1,5 +1,7 @@
 #include "api/FlightStatusClient.h"
 #include "service/FlightService.h"
+#include "api/WeatherClient.h"
+#include "service/WeatherService.h"
 // #include "storage/JsonFlightStore.h"
 #include "storage/SqliteFlightStore.h"
 #include "ui/MainWindow.h"
@@ -94,7 +96,10 @@ int main(int argc, char* argv[])
     StatusBasedStrategy strategy;
     FlightService service(&client, store.get(), &strategy);
 
-    MainWindow window(&service, store.get(), &amenities);
+    WeatherClient weatherClient;
+    WeatherService weather(&weatherClient, dataDir + "/weather_cache.json");
+
+    MainWindow window(&service, store.get(), &amenities, &weather);
 
     window.show();
 
