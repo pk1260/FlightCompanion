@@ -34,12 +34,22 @@ qt_add_executable(FlightCompanion
     src/ui/FlightMapWidget.h src/ui/FlightMapWidget.cpp
 )
 target_link_libraries(FlightCompanion PRIVATE FlightCompanionCore Qt6::Widgets)
+if(WIN32)
+    enable_language(RC)
+    target_sources(FlightCompanion PRIVATE resources/FlightCompanion.rc)
+endif()
 
 qt_add_resources(FlightCompanion "maps"
     PREFIX "/maps"
     BASE "resources"
     FILES "resources/ne_110m_land.geojson"
-)   
+)
+
+qt_add_resources(FlightCompanion "icons"
+    PREFIX "/icons"
+    BASE "resources/icons"
+    FILES resources/icons/FlightCompanion.png
+)
 
 # ===== Unit tests =====
 enable_testing()

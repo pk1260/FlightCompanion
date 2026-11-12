@@ -7,6 +7,7 @@
 #include "ui/MainWindow.h"
 #include "amenities/SqliteAmenitiesProvider.h"
 #include "sync/SyncStrategy.h"
+#include <QIcon>
 
 #include <QApplication>
 #include <QMessageBox>
@@ -17,6 +18,7 @@
 int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
+    app.setWindowIcon(QIcon(":/icons/FlightCompanion.png"));
     QApplication::setApplicationName("FlightCompanion");
 
     app.setStyle("Fusion");
